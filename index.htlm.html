@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>SAMU Vogaria RP</title>
+<style>
+body{margin:0;font-family:Arial,sans-serif;background:#eef1f4}
+nav{background:#003366;padding:10px;display:flex;gap:10px;flex-wrap:wrap}
+nav button{background:#fff;border:none;padding:8px 12px;border-radius:4px;cursor:pointer}
+section{display:none;padding:15px}
+.admin-tab{display:none}
+.box{background:#fff;border:1px solid #ccc;padding:10px;margin:8px 0;border-radius:4px}
+textarea,input{width:100%;margin:5px 0;padding:6px}
+h2,h3{margin-top:0}
+</style>
+</head>
+<body>
+
+<nav id="publicNav">
+<button onclick="openPublic('accueil')">Accueil</button>
+<button onclick="openPublic('effectif')">Effectif</button>
+<button onclick="openPublic('recrutement')">Recrutement</button>
+<button onclick="openPublic('contact')">Contact</button>
+<button onclick="openPublic('login')">Connexion</button>
+</nav>
+
+<section id="accueil">
+<h2>SAMU Vogaria RP</h2>
+<p id="accueilText"></p>
+</section>
+
+<section id="effectif">
+<h2>Effectif</h2>
+<ul id="effectifList"></ul>
+</section>
+
+<section id="recrutement">
+<h2>Recrutement</h2>
+<form onsubmit="sendRecrutement(event)">
+<input required placeholder="Nom et prénom RP">
+<textarea required placeholder="Motivation"></textarea>
+<button>Envoyer</button>
+</form>
+</section>
+
+<section id="contact">
+<h2>Nous contacter</h2>
+<form onsubmit="sendMessage(event)">
+<input required placeholder="Nom et prénom RP">
+<textarea required placeholder="Message"></textarea>
+<button>Envoyer</button>
+</form>
+</section>
+
+<section id="login">
+<h2>Connexion personnel</h2>
+<form onsubmit="login(event)">
+<input id="loginUser" required placeholder="Utilisateur">
+<input id="loginPass" type="password" required placeholder="Mot de passe">
+<button>Connexion</button>
+</form>
+</section>
+
+<section id="admin">
+<nav>
+<button onclick="openAdmin('annonces')">Annonces</button>
+<button onclick="openAdmin('messages')">Messages</button>
+<button onclick="openAdmin('recrutementsAdmin')">Recrutements</button>
+<button onclick="openAdmin('medical')">Fiches médicales</button>
+<button onclick="openAdmin('gestion')">Gestion</button>
+<button onclick="openAdmin('comptes')">Comptes</button>
+<button id="logBtn" onclick="openAdmin('logs')">Logs</button>
+<button onclick="logout()">Déconnexion</button>
+</nav>
+
+<div id="annonces" class="admin-tab">
+<h3>Annonces</h3>
+<input id="annonceTitre" placeholder="Titre">
+<textarea id="annonceTexte" placeholder="Texte"></textarea>
+<button onclick="addAnnonce()">Ajouter</button>
+<div id="annonceList"></div>
+</div>
+
+<div id="messages" class="admin-tab">
+<h3>Messages reçus</h3>
+<div id="messageList"></div>
+</div>
+
+<div id="recrutementsAdmin" class="admin-tab">
+<h3>Candidatures</h3>
+<div id="recrutementList"></div>
+</div>
+
+<div id="medical" class="admin-tab">
+<h3>Fiches médicales</h3>
+<input id="searchPatient" placeholder="Recherche patient" oninput="renderMedical()">
+<input id="patientName" placeholder="Nom du patient">
+<textarea id="patientInfo" placeholder="Informations médicales"></textarea>
+<button onclick="saveMedical()">Créer / Modifier la fiche</button>
+<div id="medicalList"></div>
+</div>
+
+<div id="gestion" class="admin-tab">
+<h3>Gestion site public</h3>
+<textarea id="editAccueil"></textarea>
+<button onclick="saveAccueil()">Sauvegarder accueil</button>
+<h4>Effectif</h4>
+<input id="newEffectif" placeholder="Nom RP">
+<button onclick="addEffectif()">Ajouter</button>
+<ul id="editEffectif"></ul>
+</div>
+
+<div id="comptes" class="admin-tab">
+<h3>Comptes</h3>
+<input id="newUser" placeholder="Utilisateur">
+<input id="newPass" placeholder="Mot de passe">
+<button onclick="addUser()">Ajouter</button>
+<div id="userList"></div>
+</div>
+
+<div id="logs" class="admin-tab">
+<h3>Logs (admin)</h3>
+<div id="logList"></div>
+</div>
+</section>
+
+<script>
+const $=id=>document.getElementById(id)
+const L=k=>JSON.parse(localStorage.getItem(k))
+const S=(k,v)=>localStorage.setItem(k,JSON.stringify(v))
+
+let currentUser=null
+let users=L("users")||{"tilly.tymeo":"3HrAJH"}
+let accueil=L("accueil")||"Le SAMU Vogaria RP est basé à l'hôpital."
+let effectif=L("effectif")||["Dr. Tilly Tymeo"]
+let messages=L("messages")||[]
+let recrutements=L("recrutements")||[]
+let annonces=L("annonces")||[]
+let medical=L("medical")||{}
+let logs=L("logs")||[]
+
+function log(action){
+ logs.push({user:currentUser,action,time:new Date().toLocaleString()})
+ S("logs",logs)
+}
+
+function hideSections(){
+ document.querySelectorAll("section").forEach(s=>s.style.display="none")
+}
+
+function openPublic(id){
+ hideSections()
+ $(id).style.display="block"
+}
+
+function openAdmin(id){
+ document.querySelectorAll(".admin-tab").forEach(t=>t.style.display="none")
+ $(id).style.display="block"
+ if(id==="messages")renderMessages()
+ if(id==="recrutementsAdmin")renderRecrutements()
+ if(id==="annonces")renderAnnonces()
+ if(id==="medical")renderMedical()
+ if(id==="comptes")renderUsers()
+ if(id==="logs")renderLogs()
+ if(id==="gestion")renderGestion()
+}
+
+function login(e){
+ e.preventDefault()
+ let u=$("loginUser").value
+ let p=$("loginPass").value
+ if(users[u]===p){
+   currentUser=u
+   $("publicNav").style.display="none"
+   openPublic("admin")
+   openAdmin("annonces")
+   $("logBtn").style.display=(u==="tilly.tymeo")?"inline-block":"none"
+   log("Connexion")
+   alert("Connexion réussie")
+ }else alert("Identifiants incorrects")
+}
+
+function logout(){
+ log("Déconnexion")
+ alert("Déconnexion effectuée")
+ currentUser=null
+ $("publicNav").style.display="flex"
+ openPublic("accueil")
+}
+
+function sendMessage(e){
+ e.preventDefault()
+ messages.push({name:e.target[0].value,text:e.target[1].value})
+ S("messages",messages)
+ alert("Message envoyé avec succès")
+ e.target.reset()
+}
+
+function sendRecrutement(e){
+ e.preventDefault()
+ recrutements.push({name:e.target[0].value,text:e.target[1].value})
+ S("recrutements",recrutements)
+ alert("Candidature envoyée")
+ e.target.reset()
+}
+
+function renderMessages(){
+ $("messageList").innerHTML=""
+ messages.forEach((m,i)=>{
+   $("messageList").innerHTML+=`<div class="box"><strong>${m.name}</strong><p>${m.text}</p><button onclick="deleteMessage(${i})">Supprimer</button></div>`
+ })
+}
+
+function deleteMessage(i){
+ if(!confirm("Supprimer ce message ?"))return
+ messages.splice(i,1)
+ S("messages",messages)
+ log("Suppression message")
+ alert("Message supprimé")
+ renderMessages()
+}
+
+function renderRecrutements(){
+ $("recrutementList").innerHTML=""
+ recrutements.forEach((r,i)=>{
+   $("recrutementList").innerHTML+=`<div class="box"><strong>${r.name}</strong><p>${r.text}</p><button onclick="deleteRecrutement(${i})">Supprimer</button></div>`
+ })
+}
+
+function deleteRecrutement(i){
+ if(!confirm("Supprimer cette candidature ?"))return
+ recrutements.splice(i,1)
+ S("recrutements",recrutements)
+ log("Suppression recrutement")
+ alert("Candidature supprimée")
+ renderRecrutements()
+}
+
+function addAnnonce(){
+ annonces.push({t:$("annonceTitre").value,c:$("annonceTexte").value})
+ S("annonces",annonces)
+ log("Ajout annonce")
+ alert("Annonce ajoutée")
+ renderAnnonces()
+}
+
+function renderAnnonces(){
+ $("annonceList").innerHTML=""
+ annonces.forEach((a,i)=>{
+   $("annonceList").innerHTML+=`<div class="box"><strong>${a.t}</strong><p>${a.c}</p><button onclick="deleteAnnonce(${i})">Supprimer</button></div>`
+ })
+}
+
+function deleteAnnonce(i){
+ if(!confirm("Supprimer cette annonce ?"))return
+ annonces.splice(i,1)
+ S("annonces",annonces)
+ log("Suppression annonce")
+ alert("Annonce supprimée")
+ renderAnnonces()
+}
+
+function saveMedical(){
+ let name=$("patientName").value.trim()
+ let info=$("patientInfo").value.trim()
+ if(!name||!info){alert("Veuillez remplir tous les champs");return}
+ medical[name]=info
+ S("medical",medical)
+ log("Création/modification fiche médicale")
+ alert("Fiche médicale enregistrée")
+ $("patientName").value=""
+ $("patientInfo").value=""
+ renderMedical()
+}
+
+function renderMedical(){
+ let s=$("searchPatient").value.toLowerCase()
+ $("medicalList").innerHTML=""
+ Object.keys(medical).filter(p=>p.toLowerCase().includes(s)).forEach(p=>{
+   $("medicalList").innerHTML+=`<div class="box"><strong>${p}</strong><p>${medical[p]}</p><button onclick="deleteMedical('${p}')">Supprimer</button></div>`
+ })
+}
+
+function deleteMedical(p){
+ if(!confirm("Supprimer la fiche médicale ?"))return
+ delete medical[p]
+ S("medical",medical)
+ log("Suppression fiche médicale")
+ alert("Fiche supprimée")
+ renderMedical()
+}
+
+function renderGestion(){
+ $("editAccueil").value=accueil
+ renderEffectifEdit()
+}
+
+function saveAccueil(){
+ accueil=$("editAccueil").value
+ S("accueil",accueil)
+ renderPublic()
+ log("Modification accueil")
+ alert("Accueil modifié")
+}
+
+function addEffectif(){
+ effectif.push($("newEffectif").value)
+ S("effectif",effectif)
+ renderEffectifEdit()
+ renderPublic()
+ log("Ajout effectif")
+ alert("Effectif ajouté")
+}
+
+function renderEffectifEdit(){
+ $("editEffectif").innerHTML=""
+ effectif.forEach((e,i)=>{
+   $("editEffectif").innerHTML+=`<li>${e} <button onclick="removeEffectif(${i})">X</button></li>`
+ })
+}
+
+function removeEffectif(i){
+ if(!confirm("Supprimer cet effectif ?"))return
+ effectif.splice(i,1)
+ S("effectif",effectif)
+ renderEffectifEdit()
+ renderPublic()
+ log("Suppression effectif")
+ alert("Effectif supprimé")
+}
+
+function addUser(){
+ users[$("newUser").value]=$("newPass").value
+ S("users",users)
+ log("Ajout utilisateur")
+ alert("Utilisateur ajouté")
+ renderUsers()
+}
+
+function renderUsers(){
+ $("userList").innerHTML=""
+ Object.keys(users).forEach(u=>{
+   $("userList").innerHTML+=`<div class="box">${u} : ${users[u]} <button onclick="deleteUser('${u}')">Supprimer</button></div>`
+ })
+}
+
+function deleteUser(u){
+ if(!confirm("Supprimer cet utilisateur ?"))return
+ delete users[u]
+ S("users",users)
+ log("Suppression utilisateur")
+ alert("Utilisateur supprimé")
+ renderUsers()
+}
+
+function renderLogs(){
+ $("logList").innerHTML=""
+ logs.forEach(l=>{
+   $("logList").innerHTML+=`<div class="box">[${l.time}] ${l.user} : ${l.action}</div>`
+ })
+}
+
+function renderPublic(){
+ $("accueilText").innerText=accueil
+ $("effectifList").innerHTML=""
+ effectif.forEach(e=>$("effectifList").innerHTML+=`<li>${e}</li>`)
+}
+
+renderPublic()
+openPublic("accueil")
+</script>
+
+</body>
+</html>
